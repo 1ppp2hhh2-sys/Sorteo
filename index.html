@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sorteo de nombres</title>
-<meta name="claude:search" content="Una lista de nombres guardada, ordenada alfabéticamente y numerada. Permite añadir o borrar nombres y elegir uno al azar. Sorteo, ruleta de nombres.">
 <style>
 :root{--bg:#f4f5fb;--card:#fff;--text:#1b1d29;--muted:#6b6f80;--accent:#4f46e5;--line:#e4e6f0}
 @media (prefers-color-scheme:dark){:root{--bg:#12131a;--card:#1c1e29;--text:#eef0f8;--muted:#9a9eb2;--accent:#818cf8;--line:#2c2f3f}}
@@ -36,6 +35,7 @@ li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 <body>
 <main>
 <h1>Sorteo de nombres</h1>
+<p style="margin:-10px 0 16px;color:var(--muted)">Versión web · se guarda en este dispositivo</p>
 <form id="formulario">
 <textarea id="nombre" rows="3" placeholder="Uno o varios nombres, separados por comas o en líneas distintas" autocomplete="off"></textarea>
 <button class="principal" id="anadir" disabled>Añadir</button>
@@ -180,29 +180,41 @@ $("sortear").onclick = async () => {
 };
 
 async function iniciar() {
-  const espera = setTimeout(() => $("aviso").textContent = "No se puede cargar la lista. Comprueba tu conexión y tu sesión.", 10000);
-  const db = await window.claude?.use("db");
-  if (!db) {
-    clearTimeout(espera);
-    $("aviso").textContent = "Inicia sesión en Claude para ver tu lista.";
-    return;
-  }
-  coleccion = db.collection("nombres");
-  coleccion.onSnapshot(foto => {
-    clearTimeout(espera);
-    nombres = foto.docs
-      .map(d => ({ id: d.id, nombre: String(d.data().nombre), fuera: d.data().fuera === true }))
+  // Los nombres se guardan en este navegador (localStorage).
+  const CLAVE = "sorteo-nombres";
+  let datos = {};
+  let avisar = () => {};
+  const leer = () => {
+    try { datos = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch (e) { datos = {}; }
+  };
+  const guardar = cambiar => {
+    const copia = { ...datos };
+    cambiar(copia);
+    localStorage.setItem(CLAVE, JSON.stringify(copia));
+    datos = copia;
+    avisar();
+  };
+  coleccion = {
+    doc: id => ({
+      set: async valor => guardar(d => d[id] = valor),
+      update: async valor => guardar(d => d[id] = { ...d[id], ...valor }),
+      delete: async () => guardar(d => delete d[id])
+    })
+  };
+  avisar = () => {
+    nombres = Object.entries(datos)
+      .map(([id, d]) => ({ id, nombre: String(d.nombre), fuera: d.fuera === true }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base", numeric: true }));
-    if (!$("anadir").dataset.ocupado) $("anadir").disabled = false;
     if (!$("anadir").dataset.ocupado) {
-      if ($("aviso").textContent === "Cargando…") $("aviso").textContent = "";
+      $("anadir").disabled = false;
+      if ($("aviso").textContent === "Cargando…" || $("aviso").textContent === "Todavía no hay nombres.") $("aviso").textContent = "";
       if (!nombres.length) $("aviso").textContent = "Todavía no hay nombres.";
     }
     pintar();
-  }, () => {
-    clearTimeout(espera);
-    $("aviso").textContent = "No se puede cargar la lista. Cierra y vuelve a abrir la app.";
-  });
+  };
+  window.addEventListener("storage", () => { leer(); avisar(); });
+  leer();
+  avisar();
 }
 
 iniciar();
