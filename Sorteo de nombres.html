@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorteo de nombres</title>
+<meta name="claude:search" content="Una lista de nombres guardada, ordenada alfabéticamente y numerada. Permite añadir o borrar nombres y elegir uno al azar. Sorteo, ruleta de nombres.">
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--text:#1b1d29;--muted:#6b6f80;--accent:#4f46e5;--line:#e4e6f0}
+@media (prefers-color-scheme:dark){:root{--bg:#12131a;--card:#1c1e29;--text:#eef0f8;--muted:#9a9eb2;--accent:#818cf8;--line:#2c2f3f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 16px}
+form{display:flex;flex-direction:column;gap:8px}
+textarea{width:100%;resize:vertical;font-family:inherit;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+button{font:inherit;border:0;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.5}
+.principal{background:var(--accent);color:#fff;padding:12px 16px;font-weight:600}
+#sortear{width:100%;margin-top:16px}
+#ganador{text-align:center;font-size:1.8rem;font-weight:700;min-height:2.6rem;margin:14px 0;overflow-wrap:anywhere}
+#aviso{color:var(--muted);min-height:1.4em;margin:8px 0 0}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;margin-bottom:8px}
+.num{color:var(--accent);font-weight:700;min-width:1.8em}
+.nom{flex:1;overflow-wrap:anywhere}
+#modos{display:flex;gap:8px;margin-top:8px}
+#modos button,#reiniciar{flex:1;padding:10px;background:var(--card);color:var(--text);border:1px solid var(--line)}
+#modos button.activo{border:2px solid var(--accent);color:var(--accent);font-weight:700}
+#reiniciar{display:block;width:100%;margin-bottom:12px}
+#reiniciar[hidden]{display:none}
+li.fuera .num,li.fuera .nom{text-decoration:line-through;opacity:.45}
+li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Sorteo de nombres</h1>
+<form id="formulario">
+<textarea id="nombre" rows="3" placeholder="Uno o varios nombres, separados por comas o en líneas distintas" autocomplete="off"></textarea>
+<button class="principal" id="anadir" disabled>Añadir</button>
+</form>
+<p id="aviso">Cargando…</p>
+<div id="modos">
+<button type="button" id="modoNormal">Normal</button>
+<button type="button" id="modoUltimo">Último en pie</button>
+</div>
+<button class="principal" id="sortear" disabled>Elegir al azar</button>
+<div id="ganador" aria-live="polite"></div>
+<button type="button" id="reiniciar" hidden>Empezar de nuevo</button>
+<ul id="lista"></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let coleccion = null;
+let nombres = [];
+let ultimo = false;
+let sorteando = false;
+try { ultimo = localStorage.getItem("modo") === "ultimo"; } catch (e) {}
+
+function pintar() {
+  $("lista").replaceChildren(...nombres.map((item, i) => {
+    const li = document.createElement("li");
+    const num = document.createElement("span");
+    const nom = document.createElement("span");
+    const borrar = document.createElement("button");
+    if (ultimo && item.fuera) li.className = "fuera";
+    num.className = "num";
+    nom.className = "nom";
+    num.textContent = i + 1;
+    nom.textContent = item.nombre;
+    borrar.textContent = "×";
+    borrar.setAttribute("aria-label", "Borrar " + item.nombre);
+    borrar.onclick = async () => {
+      try {
+        await coleccion.doc(item.id).delete();
+        $("ganador").textContent = "";
+      } catch (e) {
+        $("aviso").textContent = "No se ha podido borrar. Prueba otra vez.";
+      }
+    };
+    li.append(num, nom, borrar);
+    return li;
+  }));
+  const quedan = nombres.filter(n => !n.fuera);
+  $("modoNormal").className = ultimo ? "" : "activo";
+  $("modoUltimo").className = ultimo ? "activo" : "";
+  $("reiniciar").hidden = !ultimo || quedan.length === nombres.length;
+  $("sortear").textContent = ultimo ? "Eliminar uno al azar" : "Elegir al azar";
+  $("sortear").disabled = sorteando || (ultimo ? quedan.length < 2 : nombres.length === 0);
+  if (ultimo && nombres.length > 1 && quedan.length === 1) {
+    $("ganador").textContent = "🏆 Gana " + quedan[0].nombre;
+  }
+}
+
+function cambiarModo(nuevo) {
+  ultimo = nuevo;
+  try { localStorage.setItem("modo", nuevo ? "ultimo" : "normal"); } catch (e) {}
+  $("ganador").textContent = "";
+  pintar();
+}
+
+$("modoNormal").onclick = () => cambiarModo(false);
+$("modoUltimo").onclick = () => cambiarModo(true);
+
+$("reiniciar").onclick = async () => {
+  $("reiniciar").disabled = true;
+  $("ganador").textContent = "";
+  try {
+    for (const item of nombres.filter(n => n.fuera)) {
+      await coleccion.doc(item.id).update({ fuera: false });
+    }
+  } catch (e) {
+    $("aviso").textContent = "No se ha podido reiniciar. Prueba otra vez.";
+  }
+  $("reiniciar").disabled = false;
+};
+
+$("formulario").onsubmit = async evento => {
+  evento.preventDefault();
+  if (!coleccion) return;
+  const vistos = new Set(nombres.map(n => n.nombre.toLocaleLowerCase("es")));
+  const nuevos = [];
+  let repetidos = 0;
+  for (const parte of $("nombre").value.split(/[,;\n]+/)) {
+    const nombre = parte.trim().slice(0, 60);
+    if (!nombre) continue;
+    const clave = nombre.toLocaleLowerCase("es");
+    if (vistos.has(clave)) {
+      repetidos++;
+    } else {
+      vistos.add(clave);
+      nuevos.push(nombre);
+    }
+  }
+  if (!nuevos.length) {
+    if (repetidos) $("aviso").textContent = "Eso ya está en la lista.";
+    return;
+  }
+  $("anadir").disabled = true;
+  $("anadir").dataset.ocupado = "1";
+  let guardados = 0;
+  try {
+    for (const nombre of nuevos) {
+      $("aviso").textContent = "Guardando " + (guardados + 1) + " de " + nuevos.length + "…";
+      await coleccion.doc(Date.now() + "-" + Math.random().toString(36).slice(2, 8)).set({ nombre });
+      guardados++;
+    }
+    $("nombre").value = "";
+    $("aviso").textContent = "Añadidos: " + guardados + (repetidos ? ". Repetidos sin añadir: " + repetidos : "") + ".";
+  } catch (e) {
+    $("nombre").value = nuevos.slice(guardados).join("\n");
+    $("aviso").textContent = "Guardados " + guardados + " de " + nuevos.length + ". Pulsa Añadir para reintentar el resto.";
+  }
+  delete $("anadir").dataset.ocupado;
+  $("anadir").disabled = false;
+};
+
+$("sortear").onclick = async () => {
+  const candidatos = nombres
+    .map((item, i) => ({ ...item, numero: i + 1 }))
+    .filter(item => !ultimo || !item.fuera);
+  const elegido = candidatos[Math.floor(Math.random() * candidatos.length)];
+  const texto = elegido.numero + ". " + elegido.nombre;
+  if (!ultimo) {
+    $("ganador").textContent = texto;
+    return;
+  }
+  sorteando = true;
+  $("sortear").disabled = true;
+  $("ganador").textContent = "Fuera: " + texto;
+  try {
+    await coleccion.doc(elegido.id).update({ fuera: true });
+  } catch (e) {
+    $("ganador").textContent = "";
+    $("aviso").textContent = "No se ha podido guardar. Prueba otra vez.";
+  }
+  sorteando = false;
+  pintar();
+};
+
+async function iniciar() {
+  const espera = setTimeout(() => $("aviso").textContent = "No se puede cargar la lista. Comprueba tu conexión y tu sesión.", 10000);
+  const db = await window.claude?.use("db");
+  if (!db) {
+    clearTimeout(espera);
+    $("aviso").textContent = "Inicia sesión en Claude para ver tu lista.";
+    return;
+  }
+  coleccion = db.collection("nombres");
+  coleccion.onSnapshot(foto => {
+    clearTimeout(espera);
+    nombres = foto.docs
+      .map(d => ({ id: d.id, nombre: String(d.data().nombre), fuera: d.data().fuera === true }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base", numeric: true }));
+    if (!$("anadir").dataset.ocupado) $("anadir").disabled = false;
+    if (!$("anadir").dataset.ocupado) {
+      if ($("aviso").textContent === "Cargando…") $("aviso").textContent = "";
+      if (!nombres.length) $("aviso").textContent = "Todavía no hay nombres.";
+    }
+    pintar();
+  }, () => {
+    clearTimeout(espera);
+    $("aviso").textContent = "No se puede cargar la lista. Cierra y vuelve a abrir la app.";
+  });
+}
+
+iniciar();
+</script>
+</body>
+</html>
