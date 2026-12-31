@@ -5,39 +5,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sorteo de nombres</title>
 <style>
-:root{--bg:#f4f5fb;--card:#fff;--text:#1b1d29;--muted:#6b6f80;--accent:#4f46e5;--line:#e4e6f0}
-@media (prefers-color-scheme:dark){:root{--bg:#12131a;--card:#1c1e29;--text:#eef0f8;--muted:#9a9eb2;--accent:#818cf8;--line:#2c2f3f}}
+:root{--bg:#000;--card:#141414;--text:#fff;--accent:#ff7a00;--sobre:#000;--muted:color-mix(in srgb,var(--text) 60%,var(--bg));--line:color-mix(in srgb,var(--text) 18%,var(--bg))}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
-main{max-width:480px;margin:0 auto;padding:20px 16px 40px}
-h1{font-size:1.5rem;margin:0 0 16px}
-form{display:flex;flex-direction:column;gap:8px}
-textarea{width:100%;resize:vertical;font-family:inherit;padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
-button{font:inherit;border:0;border-radius:10px;cursor:pointer}
-button:disabled{opacity:.5}
-.principal{background:var(--accent);color:#fff;padding:12px 16px;font-weight:600}
-#sortear{width:100%;margin-top:16px}
-#ganador{text-align:center;font-size:1.8rem;font-weight:700;min-height:2.6rem;margin:14px 0;overflow-wrap:anywhere}
-#aviso{color:var(--muted);min-height:1.4em;margin:8px 0 0}
+main{max-width:440px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.4rem;margin:0 0 14px;color:var(--accent);text-align:center}
+form{display:flex;gap:8px;align-items:stretch}
+textarea{flex:1;min-width:0;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+textarea:focus{outline:2px solid var(--accent)}
+button{font:inherit;border:0;border-radius:10px;cursor:pointer;background:var(--card);color:var(--text)}
+button:disabled{opacity:.4}
+.principal{background:var(--accent);color:var(--sobre);padding:12px 16px;font-weight:700}
+#aviso{color:var(--muted);font-size:.9rem;min-height:1.4em;margin:6px 0;text-align:center}
+#modos{display:flex;gap:8px}
+#modos button,#reiniciar,#copias button{flex:1;padding:10px;border:1px solid var(--line)}
+#modos button.activo{border-color:var(--accent);color:var(--accent);font-weight:700}
+#sortear{width:100%;margin-top:10px;font-size:1.15rem;padding:14px}
+#ganador{text-align:center;font-size:1.8rem;font-weight:700;color:var(--accent);min-height:2.6rem;margin:12px 0;overflow-wrap:anywhere}
+#reiniciar{display:block;width:100%;margin-bottom:10px}
+#reiniciar[hidden],#copias[hidden]{display:none}
 ul{list-style:none;padding:0;margin:0}
-li{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;margin-bottom:8px}
+li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
 .num{color:var(--accent);font-weight:700;min-width:1.8em}
 .nom{flex:1;overflow-wrap:anywhere}
-#modos{display:flex;gap:8px;margin-top:8px}
-#modos button,#reiniciar{flex:1;padding:10px;background:var(--card);color:var(--text);border:1px solid var(--line)}
-#modos button.activo{border:2px solid var(--accent);color:var(--accent);font-weight:700}
-#reiniciar{display:block;width:100%;margin-bottom:12px}
-#reiniciar[hidden]{display:none}
-li.fuera .num,li.fuera .nom{text-decoration:line-through;opacity:.45}
+li.fuera .num,li.fuera .nom{text-decoration:line-through;opacity:.4}
 li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
+#copias{display:flex;gap:8px;margin-top:18px}
+#ajustes{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#ajustes summary{cursor:pointer;text-align:center}
+#ajustes label{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#ajustes input{width:64px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+#temas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#temas button{flex:1 1 45%;padding:8px;border:2px solid}
 </style>
 </head>
 <body>
 <main>
 <h1>Sorteo de nombres</h1>
-<p style="margin:-10px 0 16px;color:var(--muted)">Versión web · se guarda en este dispositivo</p>
 <form id="formulario">
-<textarea id="nombre" rows="3" placeholder="Uno o varios nombres, separados por comas o en líneas distintas" autocomplete="off"></textarea>
+<textarea id="nombre" rows="2" placeholder="Nombres (con comas o en líneas)" autocomplete="off"></textarea>
 <button class="principal" id="anadir" disabled>Añadir</button>
 </form>
 <p id="aviso">Cargando…</p>
@@ -49,6 +55,18 @@ li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 <div id="ganador" aria-live="polite"></div>
 <button type="button" id="reiniciar" hidden>Empezar de nuevo</button>
 <ul id="lista"></ul>
+<div id="copias" hidden>
+<button type="button" id="copiarNombres">Copiar nombres</button>
+<button type="button" id="copiarNumeros">Copiar con número</button>
+</div>
+<details id="ajustes">
+<summary>🎨 Colores</summary>
+<div id="temas"></div>
+<label>Fondo <input type="color" id="c-bg"></label>
+<label>Botones y números <input type="color" id="c-accent"></label>
+<label>Texto <input type="color" id="c-text"></label>
+<label>Cajas <input type="color" id="c-card"></label>
+</details>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -83,6 +101,7 @@ function pintar() {
     return li;
   }));
   const quedan = nombres.filter(n => !n.fuera);
+  $("copias").hidden = !nombres.length;
   $("modoNormal").className = ultimo ? "" : "activo";
   $("modoUltimo").className = ultimo ? "activo" : "";
   $("reiniciar").hidden = !ultimo || quedan.length === nombres.length;
@@ -123,7 +142,7 @@ $("formulario").onsubmit = async evento => {
   const nuevos = [];
   let repetidos = 0;
   for (const parte of $("nombre").value.split(/[,;\n]+/)) {
-    const nombre = parte.trim().slice(0, 60);
+    const nombre = parte.trim().replace(/^\d+\.\s+/, "").slice(0, 60);
     if (!nombre) continue;
     const clave = nombre.toLocaleLowerCase("es");
     if (vistos.has(clave)) {
@@ -147,6 +166,8 @@ $("formulario").onsubmit = async evento => {
       guardados++;
     }
     $("nombre").value = "";
+    $("ganador").textContent = "";
+    pintar();
     $("aviso").textContent = "Añadidos: " + guardados + (repetidos ? ". Repetidos sin añadir: " + repetidos : "") + ".";
   } catch (e) {
     $("nombre").value = nuevos.slice(guardados).join("\n");
@@ -178,6 +199,70 @@ $("sortear").onclick = async () => {
   sorteando = false;
   pintar();
 };
+
+async function copiar(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch (e) {
+    const area = document.createElement("textarea");
+    area.value = texto;
+    document.body.append(area);
+    area.select();
+    const hecho = document.execCommand("copy");
+    area.remove();
+    if (!hecho) { $("aviso").textContent = "No se ha podido copiar."; return; }
+  }
+  $("aviso").textContent = "Copiado.";
+}
+
+$("copiarNombres").onclick = () => copiar(nombres.map(n => n.nombre).join("\n"));
+$("copiarNumeros").onclick = () => copiar(nombres.map((n, i) => (i + 1) + ". " + n.nombre).join("\n"));
+
+const TEMAS = {
+  "Negro y naranja": { bg: "#000000", accent: "#ff7a00", text: "#ffffff", card: "#141414" },
+  "Negro y verde": { bg: "#000000", accent: "#22c55e", text: "#ffffff", card: "#141414" },
+  "Azul noche": { bg: "#0b1220", accent: "#38bdf8", text: "#f1f5f9", card: "#172238" },
+  "Claro": { bg: "#ffffff", accent: "#e85d00", text: "#111111", card: "#f2f2f2" }
+};
+let colores = { ...TEMAS["Negro y naranja"] };
+try { colores = { ...colores, ...JSON.parse(localStorage.getItem("colores")) }; } catch (e) {}
+
+// Texto negro o blanco, el que más se lea sobre el color dado.
+function contraste(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#000000" : "#ffffff";
+}
+
+function aplicarColores() {
+  const raiz = document.documentElement.style;
+  for (const clave of ["bg", "accent", "text", "card"]) {
+    raiz.setProperty("--" + clave, colores[clave]);
+    $("c-" + clave).value = colores[clave];
+  }
+  raiz.setProperty("--sobre", contraste(colores.accent));
+  raiz.colorScheme = contraste(colores.bg) === "#000000" ? "light" : "dark";
+}
+
+function cambiarColores(nuevos) {
+  colores = { ...colores, ...nuevos };
+  try { localStorage.setItem("colores", JSON.stringify(colores)); } catch (e) {}
+  aplicarColores();
+}
+
+for (const clave of ["bg", "accent", "text", "card"]) {
+  $("c-" + clave).oninput = e => cambiarColores({ [clave]: e.target.value });
+}
+$("temas").append(...Object.entries(TEMAS).map(([nombre, tema]) => {
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.textContent = nombre;
+  boton.style.background = tema.bg;
+  boton.style.color = tema.text;
+  boton.style.borderColor = tema.accent;
+  boton.onclick = () => cambiarColores(tema);
+  return boton;
+}));
+aplicarColores();
 
 async function iniciar() {
   // Los nombres se guardan en este navegador (localStorage).
