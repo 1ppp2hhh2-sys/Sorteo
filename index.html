@@ -46,8 +46,18 @@ li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 section[hidden],#nada[hidden]{display:none}
 #buscar{width:100%;margin:10px 0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
 summary{cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:6px}
-#v-colores label{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
-#v-colores input{width:64px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+#v-ajustes label{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#v-ajustes label{gap:10px}
+#v-ajustes input[type=text],#v-ajustes input[type=number]{width:130px;height:36px;padding:0 8px;font:inherit;background:var(--card);color:var(--text)}
+#v-ajustes input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+#pegado{width:100%;margin-top:10px}
+h2{font-size:1rem;color:var(--accent);margin:22px 0 0;border-bottom:1px solid var(--line);padding-bottom:4px}
+.nota{color:var(--muted);font-size:.9rem}
+.ancho{width:100%;padding:10px;margin-top:10px;border:1px solid var(--line)}
+#participantes{margin-top:10px}
+#participantes[hidden]{display:none}
+#enpie li{padding:8px 0}
+#v-ajustes input[type=color]{width:64px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:14px;padding:18px;width:min(90vw,340px);text-align:center;overflow-wrap:anywhere}
 dialog::backdrop{background:#000b}
 dialog div{display:flex;gap:8px}
@@ -59,13 +69,13 @@ dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
 </head>
 <body>
 <main>
-<h1>Sorteo de nombres</h1>
+<h1 id="titulo">Sorteo de nombres</h1>
 <nav id="menu">
 <button type="button" data-ver="sorteo">Sorteo</button>
 <button type="button" data-ver="numeros">Números</button>
 <button type="button" data-ver="nombres">Nombres</button>
 <button type="button" data-ver="historial">Historial</button>
-<button type="button" data-ver="colores">Colores</button>
+<button type="button" data-ver="ajustes">Ajustes</button>
 </nav>
 <p id="aviso">Cargando…</p>
 <section id="v-sorteo">
@@ -78,6 +88,10 @@ dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
 <p id="tiradas" hidden></p>
 <button type="button" id="contar" hidden>Empezar contador ahora</button>
 <button type="button" id="reiniciar" hidden>Empezar de nuevo</button>
+<details id="participantes" hidden>
+<summary></summary>
+<ul id="enpie"></ul>
+</details>
 </section>
 <section id="v-numeros" hidden>
 <div id="rango">
@@ -104,15 +118,35 @@ dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
 </div>
 </section>
 <section id="v-historial" hidden>
-<p>Últimos 5 nombres sorteados</p>
+<p id="titulo-historial"></p>
 <ul id="historial"></ul>
+<button type="button" id="limpiar" class="ancho">Borrar historial</button>
 </section>
-<section id="v-colores" hidden>
+<section id="v-ajustes" hidden>
+<h2>General</h2>
+<label>Título <input type="text" id="a-titulo" maxlength="40"></label>
+<h2>Último en pie</h2>
+<label>Tiradas <input type="number" id="a-tiradas" min="1" max="50" inputmode="numeric"></label>
+<label>Horas de espera <input type="number" id="a-horas" min="1" max="168" inputmode="numeric"></label>
+<label>Preguntar tras cada tirada <input type="checkbox" id="a-preguntar"></label>
+<h2>Sorteo</h2>
+<label>Animación al sortear <input type="checkbox" id="a-animacion"></label>
+<label>Vibrar con el resultado <input type="checkbox" id="a-vibrar"></label>
+<label>Números sin repetir <input type="checkbox" id="a-sinRepetir"></label>
+<h2>Listas</h2>
+<label>Confirmar al eliminar un nombre <input type="checkbox" id="a-confirmarBorrar"></label>
+<label>Nombres en el historial <input type="number" id="a-historial" min="1" max="50" inputmode="numeric"></label>
+<h2>Colores</h2>
 <div id="temas"></div>
 <label>Fondo <input type="color" id="c-bg"></label>
 <label>Botones y números <input type="color" id="c-accent"></label>
 <label>Texto <input type="color" id="c-text"></label>
 <label>Cajas <input type="color" id="c-card"></label>
+<h2>Copia de seguridad completa</h2>
+<p class="nota">Incluye nombres, eliminados, contador, historial, colores y ajustes.</p>
+<button type="button" id="exportar" class="ancho">Copiar copia completa</button>
+<textarea id="pegado" rows="2" placeholder="Pega aquí una copia para restaurarla"></textarea>
+<button type="button" id="restaurar" class="ancho">Restaurar copia</button>
 </section>
 <dialog id="confirmar">
 <p id="pregunta"></p>
@@ -137,6 +171,9 @@ let coleccion = null;
 let nombres = [];
 let ultimo = false;
 let sorteando = false;
+const POR_DEFECTO = { titulo: "Sorteo de nombres", tiradas: 3, horas: 12, preguntar: true, animacion: true, vibrar: false, sinRepetir: false, confirmarBorrar: true, historial: 5, desde: "1", hasta: "10" };
+let config = { ...POR_DEFECTO };
+try { config = { ...config, ...JSON.parse(localStorage.getItem("config")) }; } catch (e) {}
 try { ultimo = localStorage.getItem("modo") === "ultimo"; } catch (e) {}
 
 function pintar() {
@@ -153,7 +190,7 @@ function pintar() {
     borrar.textContent = "×";
     borrar.setAttribute("aria-label", "Borrar " + item.nombre);
     borrar.onclick = async () => {
-      if (!await preguntar("¿Eliminar a " + item.nombre + " de la lista?")) return;
+      if (sorteando || (config.confirmarBorrar && !await preguntar("¿Eliminar a " + item.nombre + " de la lista?"))) return;
       try {
         await coleccion.doc(item.id).delete();
         $("ganador").textContent = "";
@@ -171,9 +208,24 @@ function pintar() {
   $("copias").hidden = !nombres.length;
   $("modoNormal").className = ultimo ? "" : "activo";
   $("modoUltimo").className = ultimo ? "activo" : "";
-  $("reiniciar").hidden = !ultimo || quedan.length === nombres.length;
+  $("reiniciar").hidden = !ultimo || (quedan.length === nombres.length && !turno.usadas && !turno.fin);
+  $("reiniciar").disabled = sorteando;
+  $("participantes").hidden = !ultimo || !nombres.length;
+  $("participantes").firstElementChild.textContent = "Ver participantes (quedan " + quedan.length + " de " + nombres.length + ")";
+  $("enpie").replaceChildren(...nombres.map((item, i) => {
+    const li = document.createElement("li");
+    const num = document.createElement("span");
+    const nom = document.createElement("span");
+    if (item.fuera) li.className = "fuera";
+    num.className = "num";
+    nom.className = "nom";
+    num.textContent = i + 1;
+    nom.textContent = item.nombre;
+    li.append(num, nom);
+    return li;
+  }));
   $("sortear").textContent = ultimo ? "Eliminar uno al azar" : "Elegir al azar";
-  $("sortear").disabled = sorteando || (ultimo ? quedan.length < 2 || !!turno.fin : nombres.length === 0);
+  $("sortear").disabled = sorteando || (ultimo ? quedan.length < 2 || !!turno.fin || turno.usadas >= config.tiradas : nombres.length === 0);
   pintarTiradas();
   if (ultimo && nombres.length > 1 && quedan.length === 1) {
     $("ganador").textContent = "🏆 Gana " + quedan[0].nombre;
@@ -191,7 +243,8 @@ $("modoNormal").onclick = () => cambiarModo(false);
 $("modoUltimo").onclick = () => cambiarModo(true);
 
 $("reiniciar").onclick = async () => {
-  if (!await preguntar("¿Reiniciar «Último en pie»? Volverán a entrar todos.")) return;
+  if (!await preguntar("¿Empezar uno nuevo? Volverán a entrar todos y se reiniciarán las tiradas y el contador.")) return;
+  guardarTurno({ usadas: 0, fin: 0 });
   $("reiniciar").disabled = true;
   $("ganador").textContent = "";
   try {
@@ -201,7 +254,7 @@ $("reiniciar").onclick = async () => {
   } catch (e) {
     $("aviso").textContent = "No se ha podido reiniciar. Prueba otra vez.";
   }
-  $("reiniciar").disabled = false;
+  pintar();
 };
 
 $("formulario").onsubmit = async evento => {
@@ -246,40 +299,55 @@ $("formulario").onsubmit = async evento => {
   $("anadir").disabled = false;
 };
 
+// Pasa valores al azar durante un momento antes de enseñar el resultado.
+async function girar(destino, muestra) {
+  if (!config.animacion) return;
+  for (let i = 0; i < 14; i++) {
+    destino.textContent = muestra();
+    await new Promise(r => setTimeout(r, 40 + i * 6));
+  }
+}
+const vibrar = () => { if (config.vibrar && navigator.vibrate) navigator.vibrate(200); };
+const azar = lista => lista[Math.floor(Math.random() * lista.length)];
+
 $("sortear").onclick = async () => {
-  if (ultimo) {
+  if (sorteando) return;
+  const eliminando = ultimo;
+  if (eliminando) {
     leerTurno();
-    if (turno.fin || sorteando) return pintar();
+    if (turno.fin || turno.usadas >= config.tiradas) return pintar();
   }
   const candidatos = nombres
     .map((item, i) => ({ ...item, numero: i + 1 }))
-    .filter(item => !ultimo || !item.fuera);
-  const elegido = candidatos[Math.floor(Math.random() * candidatos.length)];
+    .filter(item => !eliminando || !item.fuera);
+  const elegido = azar(candidatos);
   const texto = elegido.numero + ". " + elegido.nombre;
-  if (!ultimo) {
-    $("ganador").textContent = texto;
-    apuntar(elegido.nombre, "Elegido");
-    return;
-  }
   sorteando = true;
-  $("sortear").disabled = true;
-  $("ganador").textContent = "Fuera: " + texto;
+  for (const id of ["sortear", "reiniciar", "modoNormal", "modoUltimo"]) $(id).disabled = true;
+  await girar($("ganador"), () => azar(candidatos).nombre);
+  $("ganador").textContent = (eliminando ? "Fuera: " : "") + texto;
+  vibrar();
   try {
-    await coleccion.doc(elegido.id).update({ fuera: true });
-    apuntar(elegido.nombre, "Eliminado");
-    guardarTurno({ usadas: turno.usadas + 1, fin: 0 });
-    if (turno.usadas >= MAXIMO) {
-      empezarContador();
+    if (!eliminando) {
+      apuntar(elegido.nombre, "Elegido");
     } else {
-      pintar();
-      const quedanTiradas = MAXIMO - turno.usadas;
-      if (await preguntar("Fuera: " + elegido.nombre + ". Te " + (quedanTiradas === 1 ? "queda 1 tirada" : "quedan " + quedanTiradas + " tiradas") + ". ¿Qué quieres hacer?", "Empezar contador", "Seguir tirando")) empezarContador();
+      await coleccion.doc(elegido.id).update({ fuera: true });
+      apuntar(elegido.nombre, "Eliminado");
+      guardarTurno({ usadas: turno.usadas + 1, fin: 0 });
+      const restan = config.tiradas - turno.usadas;
+      if (restan <= 0) {
+        empezarContador();
+      } else if (config.preguntar && nombres.filter(n => !n.fuera).length > 1) {
+        pintar();
+        if (await preguntar("Fuera: " + elegido.nombre + ". Te " + (restan === 1 ? "queda 1 tirada" : "quedan " + restan + " tiradas") + ". ¿Qué quieres hacer?", "Empezar contador", "Seguir tirando")) empezarContador();
+      }
     }
   } catch (e) {
     $("ganador").textContent = "";
     $("aviso").textContent = "No se ha podido guardar. Prueba otra vez.";
   }
   sorteando = false;
+  for (const id of ["modoNormal", "modoUltimo"]) $(id).disabled = false;
   pintar();
 };
 
@@ -374,7 +442,7 @@ let historial = [];
 try { historial = JSON.parse(localStorage.getItem("historial")) || []; } catch (e) {}
 
 function pintarHistorial() {
-  $("historial").replaceChildren(...(historial.length ? historial : [null]).map(h => {
+  $("historial").replaceChildren(...(historial.length ? historial.slice(0, config.historial) : [null]).map(h => {
     const li = document.createElement("li");
     li.textContent = h ? h.nombre + " · " + h.tipo + " · " + h.hora : "Todavía no has sorteado.";
     return li;
@@ -383,7 +451,7 @@ function pintarHistorial() {
 
 function apuntar(nombre, tipo) {
   const hora = new Date().toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  historial = [{ nombre, tipo, hora }, ...historial].slice(0, 5);
+  historial = [{ nombre, tipo, hora }, ...historial].slice(0, config.historial);
   try { localStorage.setItem("historial", JSON.stringify(historial)); } catch (e) {}
   pintarHistorial();
 }
@@ -399,8 +467,6 @@ for (const boton of $("menu").children) boton.onclick = () => ver(boton.dataset.
 ver("sorteo");
 pintarHistorial();
 
-const MAXIMO = 3;
-const ESPERA = 12 * 60 * 60 * 1000;
 let turno = { usadas: 0, fin: 0 };
 
 function leerTurno() {
@@ -414,7 +480,7 @@ function guardarTurno(nuevo) {
 }
 
 function empezarContador() {
-  guardarTurno({ usadas: turno.usadas, fin: Date.now() + ESPERA });
+  guardarTurno({ usadas: turno.usadas, fin: Date.now() + config.horas * 3600000 });
   pintar();
 }
 
@@ -426,12 +492,12 @@ function pintarTiradas() {
     const dos = n => String(n).padStart(2, "0");
     $("tiradas").textContent = "🔒 Se desbloquea en " + dos(Math.floor(t / 3600)) + ":" + dos(Math.floor(t / 60) % 60) + ":" + dos(t % 60);
   } else {
-    $("tiradas").textContent = "Tiradas disponibles: " + (MAXIMO - turno.usadas) + " de " + MAXIMO;
+    $("tiradas").textContent = "Tiradas disponibles: " + Math.max(0, config.tiradas - turno.usadas) + " de " + config.tiradas;
   }
 }
 
 $("contar").onclick = async () => {
-  if (await preguntar("¿Empezar el contador de 12 horas? No podrás tirar hasta que termine.", "Empezar", "Cancelar")) empezarContador();
+  if (await preguntar("¿Empezar el contador de " + config.horas + " h? No podrás tirar hasta que termine.", "Empezar", "Cancelar")) empezarContador();
 };
 
 setInterval(() => {
@@ -446,17 +512,105 @@ window.addEventListener("storage", () => { leerTurno(); pintar(); });
 leerTurno();
 
 // Modo números
-$("sacar").onclick = () => {
+let salidos = [];
+let rango = "";
+$("sacar").onclick = async () => {
   const a = Number($("desde").value), b = Number($("hasta").value);
-  if ($("desde").value === "" || $("hasta").value === "" || !Number.isSafeInteger(a) || !Number.isSafeInteger(b)) {
+  if ($("desde").value === "" || $("hasta").value === "" || !Number.isSafeInteger(a) || !Number.isSafeInteger(b) || Math.abs(a - b) > 1000000) {
     $("numero").textContent = "";
-    $("aviso").textContent = "Escribe dos números enteros.";
+    $("aviso").textContent = "Escribe dos números enteros (hasta un millón de diferencia).";
     return;
   }
   const min = Math.min(a, b), max = Math.max(a, b);
+  const uno = () => min + Math.floor(Math.random() * (max - min + 1));
   $("aviso").textContent = "";
-  $("numero").textContent = min + Math.floor(Math.random() * (max - min + 1));
+  guardarConfig({ desde: $("desde").value, hasta: $("hasta").value });
+  if (rango !== min + ":" + max) { rango = min + ":" + max; salidos = []; }
+  let numero = uno();
+  if (config.sinRepetir) {
+    if (salidos.length > max - min) {
+      salidos = [];
+      $("aviso").textContent = "Ya habían salido todos. Empieza otra ronda.";
+    }
+    const usados = new Set(salidos);
+    const libres = [];
+    for (let n = min; n <= max; n++) if (!usados.has(n)) libres.push(n);
+    numero = azar(libres);
+    salidos.push(numero);
+  }
+  $("sacar").disabled = true;
+  await girar($("numero"), uno);
+  $("numero").textContent = numero;
+  $("sacar").disabled = false;
+  vibrar();
 };
+
+// Ajustes
+function guardarConfig(cambios) {
+  config = { ...config, ...cambios };
+  try { localStorage.setItem("config", JSON.stringify(config)); } catch (e) {}
+}
+
+function aplicarConfig() {
+  for (const clave of ["titulo", "tiradas", "horas", "historial"]) $("a-" + clave).value = config[clave];
+  for (const clave of ["preguntar", "animacion", "vibrar", "sinRepetir", "confirmarBorrar"]) $("a-" + clave).checked = config[clave];
+  $("titulo").textContent = document.title = config.titulo;
+  $("titulo-historial").textContent = "Últimos " + config.historial + " nombres sorteados";
+  pintarHistorial();
+}
+
+$("a-titulo").onchange = e => { guardarConfig({ titulo: e.target.value.trim() || POR_DEFECTO.titulo }); aplicarConfig(); };
+for (const [clave, maximo] of [["tiradas", 50], ["horas", 168], ["historial", 50]]) {
+  $("a-" + clave).onchange = e => {
+    const valor = Math.round(Number(e.target.value));
+    guardarConfig({ [clave]: Math.min(maximo, Math.max(1, valor || POR_DEFECTO[clave])) });
+    aplicarConfig();
+    if (clave === "tiradas" && !turno.fin && turno.usadas >= config.tiradas) empezarContador();
+    else pintar();
+  };
+}
+for (const clave of ["preguntar", "animacion", "vibrar", "sinRepetir", "confirmarBorrar"]) {
+  $("a-" + clave).onchange = e => { guardarConfig({ [clave]: e.target.checked }); salidos = []; };
+}
+
+$("limpiar").onclick = async () => {
+  if (!historial.length || !await preguntar("¿Borrar el historial?")) return;
+  historial = [];
+  try { localStorage.removeItem("historial"); } catch (e) {}
+  pintarHistorial();
+};
+
+const CLAVES = ["sorteo-nombres", "colores", "modo", "historial", "tiradas", "config"];
+$("exportar").onclick = () => {
+  const copia = {};
+  for (const clave of CLAVES) {
+    const valor = localStorage.getItem(clave);
+    if (valor !== null) copia[clave] = valor;
+  }
+  copiar(JSON.stringify(copia));
+};
+$("restaurar").onclick = async () => {
+  let copia;
+  try {
+    copia = JSON.parse($("pegado").value);
+    const lista = JSON.parse(copia["sorteo-nombres"]);
+    if (!Object.values(lista).every(d => typeof d.nombre === "string")) throw new Error();
+    for (const clave of CLAVES) if (clave !== "modo" && clave in copia) JSON.parse(copia[clave]);
+  } catch (e) {
+    $("aviso").textContent = "Eso no es una copia válida.";
+    return;
+  }
+  if (!await preguntar("¿Restaurar la copia? Sustituirá todo lo que hay ahora.")) return;
+  for (const clave of CLAVES) {
+    if (clave in copia) localStorage.setItem(clave, String(copia[clave]));
+    else localStorage.removeItem(clave);
+  }
+  location.reload();
+};
+
+$("desde").value = config.desde;
+$("hasta").value = config.hasta;
+aplicarConfig();
 
 async function iniciar() {
   // Los nombres se guardan en este navegador (localStorage).
