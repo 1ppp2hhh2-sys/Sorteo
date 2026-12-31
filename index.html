@@ -33,7 +33,15 @@ li.fuera .num,li.fuera .nom{text-decoration:line-through;opacity:.4}
 li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 #copias{display:flex;gap:8px;margin-top:18px}
 #menu{display:flex;gap:6px}
-#menu button{flex:1;padding:9px 2px;border:1px solid var(--line);font-size:.9rem}
+#menu button{flex:1 1 auto;padding:9px 2px;border:1px solid var(--line);font-size:.8rem}
+#rango{display:flex;gap:8px;margin-top:8px}
+#rango label{flex:1;min-width:0;color:var(--muted)}
+#rango input{width:100%;font:inherit;font-size:1.2rem;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+#sacar{width:100%;margin-top:10px;font-size:1.15rem;padding:14px}
+#numero{text-align:center;font-size:4rem;font-weight:700;color:var(--accent);margin-top:16px;overflow-wrap:anywhere}
+#tiradas{text-align:center;margin:0 0 10px;white-space:pre-line;font-variant-numeric:tabular-nums}
+#tiradas[hidden],#contar[hidden]{display:none}
+#contar{width:100%;padding:10px;margin-bottom:10px;border:1px solid var(--accent)}
 #menu button.activo{background:var(--accent);color:var(--sobre);font-weight:700}
 section[hidden],#nada[hidden]{display:none}
 #buscar{width:100%;margin:10px 0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
@@ -54,6 +62,7 @@ dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
 <h1>Sorteo de nombres</h1>
 <nav id="menu">
 <button type="button" data-ver="sorteo">Sorteo</button>
+<button type="button" data-ver="numeros">Números</button>
 <button type="button" data-ver="nombres">Nombres</button>
 <button type="button" data-ver="historial">Historial</button>
 <button type="button" data-ver="colores">Colores</button>
@@ -66,7 +75,17 @@ dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
 </div>
 <button class="principal" id="sortear" disabled>Elegir al azar</button>
 <div id="ganador" aria-live="polite"></div>
+<p id="tiradas" hidden></p>
+<button type="button" id="contar" hidden>Empezar contador ahora</button>
 <button type="button" id="reiniciar" hidden>Empezar de nuevo</button>
+</section>
+<section id="v-numeros" hidden>
+<div id="rango">
+<label>Desde <input type="number" id="desde" value="1" inputmode="numeric"></label>
+<label>Hasta <input type="number" id="hasta" value="10" inputmode="numeric"></label>
+</div>
+<button type="button" class="principal" id="sacar">Sacar un número</button>
+<div id="numero" aria-live="polite"></div>
 </section>
 <section id="v-nombres" hidden>
 <form id="formulario">
@@ -154,7 +173,8 @@ function pintar() {
   $("modoUltimo").className = ultimo ? "activo" : "";
   $("reiniciar").hidden = !ultimo || quedan.length === nombres.length;
   $("sortear").textContent = ultimo ? "Eliminar uno al azar" : "Elegir al azar";
-  $("sortear").disabled = sorteando || (ultimo ? quedan.length < 2 : nombres.length === 0);
+  $("sortear").disabled = sorteando || (ultimo ? quedan.length < 2 || !!turno.fin : nombres.length === 0);
+  pintarTiradas();
   if (ultimo && nombres.length > 1 && quedan.length === 1) {
     $("ganador").textContent = "🏆 Gana " + quedan[0].nombre;
   }
@@ -227,6 +247,10 @@ $("formulario").onsubmit = async evento => {
 };
 
 $("sortear").onclick = async () => {
+  if (ultimo) {
+    leerTurno();
+    if (turno.fin || sorteando) return pintar();
+  }
   const candidatos = nombres
     .map((item, i) => ({ ...item, numero: i + 1 }))
     .filter(item => !ultimo || !item.fuera);
@@ -243,6 +267,14 @@ $("sortear").onclick = async () => {
   try {
     await coleccion.doc(elegido.id).update({ fuera: true });
     apuntar(elegido.nombre, "Eliminado");
+    guardarTurno({ usadas: turno.usadas + 1, fin: 0 });
+    if (turno.usadas >= MAXIMO) {
+      empezarContador();
+    } else {
+      pintar();
+      const quedanTiradas = MAXIMO - turno.usadas;
+      if (await preguntar("Fuera: " + elegido.nombre + ". Te " + (quedanTiradas === 1 ? "queda 1 tirada" : "quedan " + quedanTiradas + " tiradas") + ". ¿Qué quieres hacer?", "Empezar contador", "Seguir tirando")) empezarContador();
+    }
   } catch (e) {
     $("ganador").textContent = "";
     $("aviso").textContent = "No se ha podido guardar. Prueba otra vez.";
@@ -315,10 +347,12 @@ $("temas").append(...Object.entries(TEMAS).map(([nombre, tema]) => {
 }));
 aplicarColores();
 
-function preguntar(texto) {
+function preguntar(texto, si = "Sí", no = "Cancelar") {
   return new Promise(resolver => {
     const caja = $("confirmar");
     $("pregunta").textContent = texto;
+    $("si").textContent = si;
+    $("no").textContent = no;
     caja.returnValue = "";
     $("si").onclick = () => caja.close("si");
     $("no").onclick = () => caja.close("no");
@@ -364,6 +398,65 @@ function ver(cual) {
 for (const boton of $("menu").children) boton.onclick = () => ver(boton.dataset.ver);
 ver("sorteo");
 pintarHistorial();
+
+const MAXIMO = 3;
+const ESPERA = 12 * 60 * 60 * 1000;
+let turno = { usadas: 0, fin: 0 };
+
+function leerTurno() {
+  try { turno = JSON.parse(localStorage.getItem("tiradas")) || turno; } catch (e) {}
+  if (turno.fin && Date.now() >= turno.fin) guardarTurno({ usadas: 0, fin: 0 });
+}
+
+function guardarTurno(nuevo) {
+  turno = nuevo;
+  try { localStorage.setItem("tiradas", JSON.stringify(turno)); } catch (e) {}
+}
+
+function empezarContador() {
+  guardarTurno({ usadas: turno.usadas, fin: Date.now() + ESPERA });
+  pintar();
+}
+
+function pintarTiradas() {
+  $("tiradas").hidden = !ultimo;
+  $("contar").hidden = !ultimo || !!turno.fin || !turno.usadas;
+  if (turno.fin) {
+    const t = Math.max(0, Math.ceil((turno.fin - Date.now()) / 1000));
+    const dos = n => String(n).padStart(2, "0");
+    $("tiradas").textContent = "🔒 Se desbloquea en " + dos(Math.floor(t / 3600)) + ":" + dos(Math.floor(t / 60) % 60) + ":" + dos(t % 60);
+  } else {
+    $("tiradas").textContent = "Tiradas disponibles: " + (MAXIMO - turno.usadas) + " de " + MAXIMO;
+  }
+}
+
+$("contar").onclick = async () => {
+  if (await preguntar("¿Empezar el contador de 12 horas? No podrás tirar hasta que termine.", "Empezar", "Cancelar")) empezarContador();
+};
+
+setInterval(() => {
+  if (turno.fin && Date.now() >= turno.fin) {
+    guardarTurno({ usadas: 0, fin: 0 });
+    pintar();
+  } else {
+    pintarTiradas();
+  }
+}, 1000);
+window.addEventListener("storage", () => { leerTurno(); pintar(); });
+leerTurno();
+
+// Modo números
+$("sacar").onclick = () => {
+  const a = Number($("desde").value), b = Number($("hasta").value);
+  if ($("desde").value === "" || $("hasta").value === "" || !Number.isSafeInteger(a) || !Number.isSafeInteger(b)) {
+    $("numero").textContent = "";
+    $("aviso").textContent = "Escribe dos números enteros.";
+    return;
+  }
+  const min = Math.min(a, b), max = Math.max(a, b);
+  $("aviso").textContent = "";
+  $("numero").textContent = min + Math.floor(Math.random() * (max - min + 1));
+};
 
 async function iniciar() {
   // Los nombres se guardan en este navegador (localStorage).
