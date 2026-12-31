@@ -25,16 +25,26 @@ button:disabled{opacity:.4}
 #reiniciar{display:block;width:100%;margin-bottom:10px}
 #reiniciar[hidden],#copias[hidden]{display:none}
 ul{list-style:none;padding:0;margin:0}
+li[hidden]{display:none}
 li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
 .num{color:var(--accent);font-weight:700;min-width:1.8em}
 .nom{flex:1;overflow-wrap:anywhere}
 li.fuera .num,li.fuera .nom{text-decoration:line-through;opacity:.4}
 li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 #copias{display:flex;gap:8px;margin-top:18px}
-#ajustes{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-#ajustes summary{cursor:pointer;text-align:center}
-#ajustes label{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
-#ajustes input{width:64px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+#menu{display:flex;gap:6px}
+#menu button{flex:1;padding:9px 2px;border:1px solid var(--line);font-size:.9rem}
+#menu button.activo{background:var(--accent);color:var(--sobre);font-weight:700}
+section[hidden],#nada[hidden]{display:none}
+#buscar{width:100%;margin:10px 0;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+summary{cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:6px}
+#v-colores label{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#v-colores input{width:64px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--accent);border-radius:14px;padding:18px;width:min(90vw,340px);text-align:center;overflow-wrap:anywhere}
+dialog::backdrop{background:#000b}
+dialog div{display:flex;gap:8px}
+dialog div button{flex:1;padding:12px;border:1px solid var(--line)}
+#historial li{padding:10px 0}
 #temas{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #temas button{flex:1 1 45%;padding:8px;border:2px solid}
 </style>
@@ -42,11 +52,14 @@ li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 <body>
 <main>
 <h1>Sorteo de nombres</h1>
-<form id="formulario">
-<textarea id="nombre" rows="2" placeholder="Nombres (con comas o en líneas)" autocomplete="off"></textarea>
-<button class="principal" id="anadir" disabled>Añadir</button>
-</form>
+<nav id="menu">
+<button type="button" data-ver="sorteo">Sorteo</button>
+<button type="button" data-ver="nombres">Nombres</button>
+<button type="button" data-ver="historial">Historial</button>
+<button type="button" data-ver="colores">Colores</button>
+</nav>
 <p id="aviso">Cargando…</p>
+<section id="v-sorteo">
 <div id="modos">
 <button type="button" id="modoNormal">Normal</button>
 <button type="button" id="modoUltimo">Último en pie</button>
@@ -54,19 +67,50 @@ li button{background:none;color:var(--muted);font-size:1.3rem;padding:4px 12px}
 <button class="principal" id="sortear" disabled>Elegir al azar</button>
 <div id="ganador" aria-live="polite"></div>
 <button type="button" id="reiniciar" hidden>Empezar de nuevo</button>
+</section>
+<section id="v-nombres" hidden>
+<form id="formulario">
+<textarea id="nombre" rows="2" placeholder="Nombres (con comas o en líneas)" autocomplete="off"></textarea>
+<button class="principal" id="anadir" disabled>Añadir</button>
+</form>
+<input type="search" id="buscar" placeholder="🔍 Buscar nombre" autocomplete="off">
+<details id="desplegable">
+<summary>Ver nombres (<span id="total">0</span>)</summary>
 <ul id="lista"></ul>
+<p id="nada" hidden>No hay ningún nombre que coincida.</p>
+</details>
 <div id="copias" hidden>
 <button type="button" id="copiarNombres">Copiar nombres</button>
 <button type="button" id="copiarNumeros">Copiar con número</button>
 </div>
-<details id="ajustes">
-<summary>🎨 Colores</summary>
+</section>
+<section id="v-historial" hidden>
+<p>Últimos 5 nombres sorteados</p>
+<ul id="historial"></ul>
+</section>
+<section id="v-colores" hidden>
 <div id="temas"></div>
 <label>Fondo <input type="color" id="c-bg"></label>
 <label>Botones y números <input type="color" id="c-accent"></label>
 <label>Texto <input type="color" id="c-text"></label>
 <label>Cajas <input type="color" id="c-card"></label>
-</details>
+</section>
+<dialog id="confirmar">
+<p id="pregunta"></p>
+<div>
+<button type="button" id="no">Cancelar</button>
+<button type="button" id="si" class="principal">Sí</button>
+</div>
+</dialog>
+
+
+
+
+
+
+
+
+
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -90,6 +134,7 @@ function pintar() {
     borrar.textContent = "×";
     borrar.setAttribute("aria-label", "Borrar " + item.nombre);
     borrar.onclick = async () => {
+      if (!await preguntar("¿Eliminar a " + item.nombre + " de la lista?")) return;
       try {
         await coleccion.doc(item.id).delete();
         $("ganador").textContent = "";
@@ -97,9 +142,12 @@ function pintar() {
         $("aviso").textContent = "No se ha podido borrar. Prueba otra vez.";
       }
     };
+    li.hidden = !normalizar(item.nombre).includes(normalizar($("buscar").value.trim()));
     li.append(num, nom, borrar);
     return li;
   }));
+  $("total").textContent = nombres.length;
+  $("nada").hidden = !nombres.length || [...$("lista").children].some(li => !li.hidden);
   const quedan = nombres.filter(n => !n.fuera);
   $("copias").hidden = !nombres.length;
   $("modoNormal").className = ultimo ? "" : "activo";
@@ -123,6 +171,7 @@ $("modoNormal").onclick = () => cambiarModo(false);
 $("modoUltimo").onclick = () => cambiarModo(true);
 
 $("reiniciar").onclick = async () => {
+  if (!await preguntar("¿Reiniciar «Último en pie»? Volverán a entrar todos.")) return;
   $("reiniciar").disabled = true;
   $("ganador").textContent = "";
   try {
@@ -185,6 +234,7 @@ $("sortear").onclick = async () => {
   const texto = elegido.numero + ". " + elegido.nombre;
   if (!ultimo) {
     $("ganador").textContent = texto;
+    apuntar(elegido.nombre, "Elegido");
     return;
   }
   sorteando = true;
@@ -192,6 +242,7 @@ $("sortear").onclick = async () => {
   $("ganador").textContent = "Fuera: " + texto;
   try {
     await coleccion.doc(elegido.id).update({ fuera: true });
+    apuntar(elegido.nombre, "Eliminado");
   } catch (e) {
     $("ganador").textContent = "";
     $("aviso").textContent = "No se ha podido guardar. Prueba otra vez.";
@@ -263,6 +314,56 @@ $("temas").append(...Object.entries(TEMAS).map(([nombre, tema]) => {
   return boton;
 }));
 aplicarColores();
+
+function preguntar(texto) {
+  return new Promise(resolver => {
+    const caja = $("confirmar");
+    $("pregunta").textContent = texto;
+    caja.returnValue = "";
+    $("si").onclick = () => caja.close("si");
+    $("no").onclick = () => caja.close("no");
+    caja.onclose = () => resolver(caja.returnValue === "si");
+    caja.showModal();
+  });
+}
+
+function normalizar(texto) {
+  return texto.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+$("buscar").oninput = () => {
+  if ($("buscar").value.trim()) $("desplegable").open = true;
+  pintar();
+};
+
+let historial = [];
+try { historial = JSON.parse(localStorage.getItem("historial")) || []; } catch (e) {}
+
+function pintarHistorial() {
+  $("historial").replaceChildren(...(historial.length ? historial : [null]).map(h => {
+    const li = document.createElement("li");
+    li.textContent = h ? h.nombre + " · " + h.tipo + " · " + h.hora : "Todavía no has sorteado.";
+    return li;
+  }));
+}
+
+function apuntar(nombre, tipo) {
+  const hora = new Date().toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  historial = [{ nombre, tipo, hora }, ...historial].slice(0, 5);
+  try { localStorage.setItem("historial", JSON.stringify(historial)); } catch (e) {}
+  pintarHistorial();
+}
+
+function ver(cual) {
+  if (nombres.length) $("aviso").textContent = "";
+  for (const boton of $("menu").children) {
+    boton.className = boton.dataset.ver === cual ? "activo" : "";
+    $("v-" + boton.dataset.ver).hidden = boton.dataset.ver !== cual;
+  }
+}
+for (const boton of $("menu").children) boton.onclick = () => ver(boton.dataset.ver);
+ver("sorteo");
+pintarHistorial();
 
 async function iniciar() {
   // Los nombres se guardan en este navegador (localStorage).
